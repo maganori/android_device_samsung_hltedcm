@@ -300,3 +300,150 @@ public:
 bool SkImageDecoder::DecodeFile(const char*, SkBitmap*, SkColorType, Mode, Format*) {
     return false;
 }
+
+/* fix-14 cycle 2 (oneseg19): interpose GraphicsJNI::getNativeCanvas so
+ * the SkiaCanvas handed to the frozen libBMLJNI gets a vtable whose
+ * slot 9 (drawRoundRect, property version) is a no-op.
+ *
+ * Why this hook point: cycle 1 proved the aborting call is a vtable
+ * call (slot 9, +0x24) from JNI_waveRefreshScreenPeer, not a PLT
+ * import, so no symbol interposition can reach it directly. The
+ * canvas object itself comes from getNativeCanvas (called at
+ * JNI_waveRefreshScreenPeer+0xf2, result cached in a libBMLJNI
+ * global), and libBMLJNI is the only importer of that symbol.
+ *
+ * Why it wins the lookup: libBMLJNI DT_NEEDED lists
+ * libandroid_runtime.so (position 2, the real provider) before
+ * libshim_oneseg_skia.so (position 9), so a plain definition here
+ * would lose the BFS local-group search. But bionic searches the
+ * global group FIRST (SymbolLookupList(global, local) in
+ * bionic/linker/linker_soinfo.cpp; DF_1_GLOBAL libs join the global
+ * group before dependents are linked), and libandroid_runtime.so
+ * has no DF_1_GLOBAL flag, so with -Wl,-z,global on this module
+ * the shim's definition is found first. Same mechanism as
+ * libshim_oneseg_video (operator new).
+ * Collision check (cycle 2): libhwui exports 6 of this shim's
+ * SkCanvas symbols, but libandroid_runtime imports none of the
+ * shim's 55 dynamic symbols, and libhwui/libandroid_runtime are
+ * BIND_NOW and were bound at zygote start, before this shim loads,
+ * so the global flag cannot redirect already-bound framework calls.
+ *
+ * The no-op is diagnostic first, fix candidate second: the shim is
+ * no-op by design, and a rounded rect not drawn loses only BML
+ * decoration. If tombstone_21 disappears and no new blocker shows,
+ * this stands as the fix (re-verified at the issue-1 pass gate).
+ */
+
+#define LOG_TAG "oneseg_shim"
+#include <dlfcn.h>
+#include <log/log.h>
+
+namespace {
+
+// Property-version drawRoundRect: (this, 6x CanvasPropertyPrimitive*,
+// CanvasPropertyPaint*). ARM passes this in r0, the first three
+// pointers in r1-r3, the rest on the stack; a function taking eight
+// pointers and returning void matches that layout exactly.
+void noopDrawRoundRect(void*, void*, void*, void*, void*, void*, void*, void*) {}
+
+// SkiaCanvas vtable: 65 entries (260 bytes, _ZTVN7android10SkiaCanvasE).
+// SkiaRecordingCanvas has the same size and the same Canvas-interface
+// layout, so slot 9 is drawRoundRect (property version) for either
+// dynamic type.
+const int kDrawRoundRectSlot = 9;
+const int kVtableEntries = 65;
+const int kMaxPatchedVtables = 4;
+
+struct PatchedVtable {
+    void* orig;
+    void* entries[kVtableEntries];
+};
+
+PatchedVtable g_patched[kMaxPatchedVtables];
+int g_patchedCount = 0;
+
+// Redirect one canvas object's vptr to a copy of its vtable with
+// slot 9 replaced by the no-op. Only the object is touched; the
+// real vtable (shared, RELRO) is never written.
+void patchCanvasVtable(void* canvas) {
+    void** vptr = *reinterpret_cast<void***>(canvas);
+    if (vptr == nullptr) {
+        ALOGW("oneseg_shim: fix14: getNativeCanvas returned canvas %p with null vptr", canvas);
+        return;
+    }
+    for (int i = 0; i < g_patchedCount; ++i) {
+        if (vptr == g_patched[i].entries) return;  // already patched
+        if (vptr == g_patched[i].orig) {
+            *reinterpret_cast<void***>(canvas) = g_patched[i].entries;
+            return;
+        }
+    }
+    // Sanity: slot 9 must live in libhwui (the real drawRoundRect).
+    Dl_info info;
+    if (dladdr(vptr[kDrawRoundRectSlot], &info) == 0 || info.dli_fname == nullptr ||
+        strstr(info.dli_fname, "libhwui") == nullptr) {
+        ALOGW("oneseg_shim: fix14: canvas %p slot9 %p not in libhwui (%s), NOT patching",
+              canvas, vptr[kDrawRoundRectSlot],
+              info.dli_fname != nullptr ? info.dli_fname : "?");
+        return;
+    }
+    if (g_patchedCount >= kMaxPatchedVtables) {
+        ALOGE("oneseg_shim: fix14: too many distinct canvas vtables");
+        return;
+    }
+    PatchedVtable* p = &g_patched[g_patchedCount++];
+    p->orig = vptr;
+    memcpy(p->entries, vptr, sizeof(p->entries));
+    p->entries[kDrawRoundRectSlot] = reinterpret_cast<void*>(noopDrawRoundRect);
+    *reinterpret_cast<void***>(canvas) = p->entries;
+    ALOGI("oneseg_shim: fix14: canvas %p vtable %p slot9 %p -> noop (copy %p)",
+          canvas, vptr, vptr[kDrawRoundRectSlot], p->entries);
+}
+
+typedef void* (*GetNativeCanvasFn)(void*, void*);
+
+GetNativeCanvasFn realGetNativeCanvas() {
+    static GetNativeCanvasFn fn = nullptr;
+    static bool tried = false;
+    if (!tried) {
+        tried = true;
+        // RTLD_NOLOAD: libandroid_runtime.so is already loaded in the
+        // process; RTLD_NEXT would miss it (loaded before this shim)
+        // and RTLD_DEFAULT would return this shim's own definition.
+        void* handle = dlopen("libandroid_runtime.so", RTLD_NOLOAD);
+        if (handle != nullptr) {
+            fn = reinterpret_cast<GetNativeCanvasFn>(
+                dlsym(handle, "_ZN11GraphicsJNI15getNativeCanvasEP7_JNIEnvP8_jobject"));
+        }
+        if (fn == nullptr) {
+            ALOGE("oneseg_shim: fix14: cannot resolve real getNativeCanvas: %s", dlerror());
+        }
+    }
+    return fn;
+}
+
+}  // namespace
+
+// GraphicsJNI::getNativeCanvas, exact mangled name the frozen
+// libBMLJNI imports: _ZN11GraphicsJNI15getNativeCanvasEP7_JNIEnvP8_jobject
+// (GraphicsJNI in the global namespace in the headers the blob was
+// built against; the return type is not part of the mangled name).
+// _JNIEnv/_jobject are the real jni.h type names, declared here so
+// this TU does not need jni.h.
+struct _JNIEnv;
+class _jobject;
+
+class GraphicsJNI {
+public:
+    static void* getNativeCanvas(_JNIEnv* env, _jobject* canvas);
+};
+
+void* GraphicsJNI::getNativeCanvas(_JNIEnv* env, _jobject* canvas) {
+    GetNativeCanvasFn realFn = realGetNativeCanvas();
+    if (realFn == nullptr) return nullptr;
+    void* nativeCanvas = realFn(env, canvas);
+    if (nativeCanvas != nullptr) {
+        patchCanvasVtable(nativeCanvas);
+    }
+    return nativeCanvas;
+}

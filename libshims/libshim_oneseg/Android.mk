@@ -31,6 +31,18 @@ LOCAL_MODULE := libshim_oneseg_skia
 LOCAL_SRC_FILES := skia/skia_stub.cpp
 LOCAL_MODULE_TAGS := optional
 LOCAL_MODULE_CLASS := SHARED_LIBRARIES
+LOCAL_SHARED_LIBRARIES := libdl liblog
+# DF_1_GLOBAL (fix-14 cycle 2): this shim interposes
+# GraphicsJNI::getNativeCanvas, whose real provider libandroid_runtime.so
+# precedes the shim in libBMLJNI's DT_NEEDED order, so the shim would
+# lose the BFS local-group search. Bionic searches the global group
+# first (SymbolLookupList(global, local)); libandroid_runtime.so has no
+# DF_1_GLOBAL flag, so a global shim wins. Same mechanism as
+# libshim_oneseg_video (operator new). Collision check: libhwui exports
+# 6 of this shim's SkCanvas symbols, but libandroid_runtime imports none
+# of the shim's dynamic symbols, and libhwui/libandroid_runtime are
+# BIND_NOW and were bound at zygote start, before this shim loads.
+LOCAL_LDFLAGS := -Wl,-z,global
 LOCAL_PROPRIETARY_MODULE := true
 include $(BUILD_SHARED_LIBRARY)
 
