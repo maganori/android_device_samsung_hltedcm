@@ -13,6 +13,26 @@
  * Grow exactly-1784 allocations to 8192 bytes. Over-allocation is harmless
  * for any other 1784-byte allocation in the process; the frozen binary
  * itself is untouched.
+ *
+ * fix-19 (2026-12-21): same trap in libSDtvAout.so SDTV_OpenAudio,
+ * which allocates the Android 5.0 sizeof(AudioTrack) == 592 before
+ * calling the constructor interposed in media/AudioTrack.cpp.
+ * Android 11 sizeof(AudioTrack) is 880 (DWARF byte_size 0x370), so
+ * the constructor and later methods write ~288 bytes past the
+ * allocation. Grow exactly-592 allocations to 8192 as well. This
+ * file owns the process's operator-new interposition (the audio
+ * shim cannot also export _Znwj without one of the two losing),
+ * so both sizes live here.
+ *
+ * fix-25 (2026-12-21): same trap for GraphicBuffer.
+ * libSDtvVout.so formatGaphicBuffer allocates the Android 5.0
+ * sizeof(GraphicBuffer) == 128 before calling the constructor
+ * interposed in ui/GraphicBuffer.cpp, which forwards to the
+ * Android 11 constructor.  Once fix-23/24 let frames reach the
+ * renderer, destroying the previous GraphicBuffer faulted in
+ * GraphicBuffer::~GraphicBuffer (fault addr 0x78, tombstone_38).
+ * Grow exactly-128 allocations to 8192 as well; over-allocation
+ * is harmless for other 128-byte allocations in the process.
  */
 #include <dlfcn.h>
 #include <stddef.h>
@@ -32,11 +52,12 @@ bool g_logged = false;
 // operator new(unsigned int), mangled name _Znwj, C linkage so the symbol
 // name stays exactly _Znwj and interposes the frozen lib's reference.
 extern "C" void* _Znwj(unsigned int size) {
-    if (size == 1784) {
+    if (size == 1784 || size == 592 || size == 128) {
         if (!g_logged) {
             g_logged = true;
             __android_log_print(ANDROID_LOG_INFO, LOG_TAG,
-                                "oneseg_shim: growing Surface allocation 1784 -> 8192");
+                                "oneseg_shim: growing allocation %u -> 8192 (fix25)",
+                                size);
         }
         size = 8192;
     }

@@ -2,7 +2,7 @@ LOCAL_PATH := $(call my-dir)
 
 include $(CLEAR_VARS)
 LOCAL_MODULE := libshim_oneseg_video
-LOCAL_SRC_FILES := ui/GraphicBuffer.cpp ui/SurfaceAlloc.cpp
+LOCAL_SRC_FILES := ui/GraphicBuffer.cpp ui/SurfaceAlloc.cpp ui/SurfaceConnect.cpp
 LOCAL_MODULE_TAGS := optional
 LOCAL_MODULE_CLASS := SHARED_LIBRARIES
 LOCAL_SHARED_LIBRARIES := libui liblog libdl
@@ -20,7 +20,27 @@ LOCAL_MODULE := libshim_oneseg_audio
 LOCAL_SRC_FILES := media/AudioTrack.cpp media/AudioSystem.cpp
 LOCAL_MODULE_TAGS := optional
 LOCAL_MODULE_CLASS := SHARED_LIBRARIES
-LOCAL_SHARED_LIBRARIES := libaudioclient libdl
+LOCAL_SHARED_LIBRARIES := libaudioclient libdl liblog
+# DF_1_GLOBAL (fix-16, 2026-12-21, tombstone_24): this shim
+# interposes AudioSystem::get_audio_flinger /
+# get_audio_policy_service (fix-10) and the legacy AudioTrack
+# constructor (fix-9), but without the global flag it loses the
+# BFS local-group search to libaudioclient.so, which precedes it
+# in libSDtvAout.so's DT_NEEDED order. tombstone_24 proves it:
+# the shim was loaded, yet the crash pc is inside the real
+# libaudioclient get_audio_flinger()+36 -- the A5 caller reached
+# the A11 by-value getter directly, exactly the trap fix-10 was
+# written to close. Bionic searches the global group first
+# (SymbolLookupList(global, local)); libaudioclient.so has no
+# DF_1_GLOBAL flag, so a global shim wins. Same mechanism as
+# libshim_oneseg_skia (fix-14) and libshim_oneseg_video.
+# Collision check still needed before building: this shim exports
+# only the two AudioSystem getters and the legacy AudioTrack
+# ctor; verify no other library in the SDtvService process
+# imports those symbols expecting the real definitions, and that
+# libaudioclient's own internal references stay bound to itself
+# (they were bound when libaudioclient loaded, before this shim).
+LOCAL_LDFLAGS := -Wl,-z,global
 LOCAL_PROPRIETARY_MODULE := true
 include $(BUILD_SHARED_LIBRARY)
 
@@ -28,7 +48,9 @@ include $(CLEAR_VARS)
 # Android 11 has no shared libskia to forward to; the shim is now a
 # self-contained stub of the legacy symbols the blobs import.
 LOCAL_MODULE := libshim_oneseg_skia
-LOCAL_SRC_FILES := skia/skia_stub.cpp
+# fix-21 diag removed 2026-12-21 (fix-22): TunerDiag.cpp is no
+# longer built; diagnosis concluded TS flows on opened cycles.
+LOCAL_SRC_FILES := skia/skia_stub.cpp omx/OmxWrap.cpp
 LOCAL_MODULE_TAGS := optional
 LOCAL_MODULE_CLASS := SHARED_LIBRARIES
 LOCAL_SHARED_LIBRARIES := libdl liblog

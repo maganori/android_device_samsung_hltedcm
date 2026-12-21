@@ -69,6 +69,7 @@
 #include <utils/Mutex.h>
 #include <utils/RefBase.h>
 #include <utils/String16.h>
+#include <utils/String8.h>
 #include <utils/Vector.h>
 
 namespace android {
@@ -634,12 +635,27 @@ public:
         : mReal(real) {
     }
 
+    // fix-16 (2026-12-21, tombstone_24): log every service name
+    // and whether the real lookup returned a binder. This is the
+    // discriminating evidence for the audio crash: if
+    // media.audio_flinger / media.audio_policy lookups come
+    // through here and return null, the bridge (or the lookup
+    // itself) is implicated; if they never appear, the frozen
+    // code reaches AudioFlinger by another path (the real
+    // libaudioclient getter, as tombstone_24's pc suggests) and
+    // the bridge is innocent. Names only, no binder contents.
     sp<IBinder> getService(const String16& name) const override {
-        return wrapBinder(mReal->getService(name));
+        sp<IBinder> real = mReal->getService(name);
+        ALOGI("oneseg_shim: fix16: getService(%s) -> %s",
+              String8(name).c_str(), real != nullptr ? "binder" : "null");
+        return wrapBinder(real);
     }
 
     sp<IBinder> checkService(const String16& name) const override {
-        return wrapBinder(mReal->checkService(name));
+        sp<IBinder> real = mReal->checkService(name);
+        ALOGI("oneseg_shim: fix16: checkService(%s) -> %s",
+              String8(name).c_str(), real != nullptr ? "binder" : "null");
+        return wrapBinder(real);
     }
 
     status_t addService(const String16& name, const sp<IBinder>& service,
@@ -658,7 +674,10 @@ public:
     }
 
     sp<IBinder> waitForService(const String16& name) override {
-        return wrapBinder(mReal->waitForService(name));
+        sp<IBinder> real = mReal->waitForService(name);
+        ALOGI("oneseg_shim: fix16: waitForService(%s) -> %s",
+              String8(name).c_str(), real != nullptr ? "binder" : "null");
+        return wrapBinder(real);
     }
 
     bool isDeclared(const String16& name) override {
