@@ -38,6 +38,14 @@ PRODUCT_AAPT_PREBUILT_DPI := xxhdpi xhdpi hdpi mdpi
 TARGET_SCREEN_HEIGHT := 1920
 TARGET_SCREEN_WIDTH := 1080
 
+# Fonts: stock fonts.xml plus BML.ttf as the last fallback family, so
+# OneSeg ARIB additional symbols converted to Private Use Area code
+# points render instead of tofu. BML.ttf itself is installed to
+# /system/fonts by the vendor makefile. configs/fonts.xml is picked up
+# by the frameworks fonts.xml module for this device (see
+# frameworks/base/data/fonts/Android.mk); a device copy to the same
+# destination is an overriding-commands error.
+
 # Permissions
 PRODUCT_COPY_FILES += \
     frameworks/native/data/etc/android.hardware.telephony.cdma.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.telephony.cdma.xml \
