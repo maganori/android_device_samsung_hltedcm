@@ -290,11 +290,11 @@ vendor/lib/libOmxWmaDec.so
 vendor/lib/libSHIMDivxDrm.so
 
 # NFC (Felica)
-etc/felica/common.cfg:vendor/etc/felica/common.cfg
-etc/felica/mfc_falp.cfg:vendor/etc/felica/mfc_falp.cfg
-etc/felica/mfc_push.cfg:vendor/etc/felica/mfc_push.cfg
-etc/felica/mfm.cfg:vendor/etc/felica/mfm.cfg
-etc/felica/mfs.cfg:vendor/etc/felica/mfs.cfg
+etc/felica/common.cfg
+etc/felica/mfc_falp.cfg
+etc/felica/mfc_push.cfg
+etc/felica/mfm.cfg
+etc/felica/mfs.cfg
 etc/firmware/nfc_test.bin:vendor/firmware/nfc_test.bin
 
 # Perf

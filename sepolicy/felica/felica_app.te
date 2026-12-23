@@ -1,0 +1,41 @@
+# Dedicated domain for MobileFeliCaClient (com.felicanetworks.mfc,
+# shared user android.uid.felica = uid 9000, seinfo platform).
+# Without a seapp_contexts entry the process falls back to the
+# zygote domain and cannot start at all under enforcing
+# (libselinux refuses to leave it in zygote's context); measured
+# 2026-12-23: "seapp_context_lookup: No match for app with uid
+# 9000", process context u:r:zygote:s0.
+# Allow set is a starting point: trim/extend against avc logs on
+# the first enforcing collection (judgment 4-B: Permissive first,
+# 240s auto-revert setenforce 1), including FeliCa menu/service
+# startup. platform_app reuse was rejected because a vendor
+# seapp_contexts entry pointing at a system domain is unverified.
+
+type felica_app, domain;
+app_domain(felica_app)
+binder_use(felica_app)
+
+# FeliCa chip nodes (/dev/felica*) and NFC-F device.
+allow felica_app felica_device:chr_file rw_file_perms;
+allow felica_app nfcfelica_device:chr_file rw_file_perms;
+
+# FeliCaLock state under /efs/FeliCaLock.
+allow felica_app felica_efs_file:dir create_dir_perms;
+allow felica_app felica_efs_file:file create_file_perms;
+
+# Config: /system/etc/felica/*.cfg (system_file) after the cfg
+# placement fix; vendor_file covers vendor libs/cfg leftovers.
+allow felica_app system_file:file r_file_perms;
+allow felica_app vendor_file:file r_file_perms;
+
+# NFC service lookup (service_contexts maps "felica" to
+# nfc_service) and binder calls with the NFC stack / apps that
+# bind IFelica. Reverse binder_call allows live with the caller
+# domains' existing rules where present; add from avc if needed.
+allow felica_app nfc_service:service_manager find;
+binder_call(felica_app, nfc)
+binder_call(nfc, felica_app)
+binder_call(platform_app, felica_app)
+binder_call(system_app, felica_app)
+binder_call(untrusted_app, felica_app)
+allow felica_app felica_app:binder { call transfer };

@@ -1,0 +1,8 @@
+# MobileFeliCaClient: uid 9000 has no named user in Android 11;
+# bionic resolves it as oem_9000 (verified on device 2026-12-23).
+# seinfo=platform and the package name were taken from the
+# seapp_context_lookup failure log. type=app_data_file: the
+# existing data dir currently carries system_data_file (created
+# while the process ran in the zygote domain); check relabel need
+# on first boot with this policy.
+user=oem_9000 seinfo=platform name=com.felicanetworks.mfc domain=felica_app type=app_data_file levelFrom=user
