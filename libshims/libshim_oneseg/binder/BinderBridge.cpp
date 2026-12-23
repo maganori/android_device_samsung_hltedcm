@@ -55,6 +55,7 @@
 #include <dlfcn.h>
 #include <pthread.h>
 #include <string.h>
+#include <unistd.h>
 
 #include <map>
 #include <set>
@@ -645,7 +646,17 @@ public:
     // libaudioclient getter, as tombstone_24's pc suggests) and
     // the bridge is innocent. Names only, no binder contents.
     sp<IBinder> getService(const String16& name) const override {
-        sp<IBinder> real = mReal->getService(name);
+        // The real getService() polls once per second; during oneseg
+        // startup broadcast.OneSegDsmcc registers ~3s after exec and
+        // the 1s granularity added up to ~0.9s of dead time before
+        // PlayerOpen (measured 2026-12-23). Poll checkService() at
+        // 50ms instead, preserving the wait-until-registered
+        // semantics with a bounded 10s cap.
+        sp<IBinder> real = mReal->checkService(name);
+        for (int i = 0; real == nullptr && i < 200; i++) {
+            usleep(50 * 1000);
+            real = mReal->checkService(name);
+        }
         ALOGI("oneseg_shim: fix16: getService(%s) -> %s",
               String8(name).c_str(), real != nullptr ? "binder" : "null");
         return wrapBinder(real);

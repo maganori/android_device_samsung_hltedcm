@@ -50,7 +50,7 @@ include $(CLEAR_VARS)
 LOCAL_MODULE := libshim_oneseg_skia
 # fix-21 diag removed 2026-12-21 (fix-22): TunerDiag.cpp is no
 # longer built; diagnosis concluded TS flows on opened cycles.
-LOCAL_SRC_FILES := skia/skia_stub.cpp omx/OmxWrap.cpp
+LOCAL_SRC_FILES := skia/skia_stub.cpp omx/OmxWrap.cpp arib/AribConvert.cpp capture/CaptureConvert.cpp path/PathRedirect.cpp
 LOCAL_MODULE_TAGS := optional
 LOCAL_MODULE_CLASS := SHARED_LIBRARIES
 LOCAL_SHARED_LIBRARIES := libdl liblog
@@ -81,7 +81,8 @@ include $(CLEAR_VARS)
 LOCAL_MODULE := libshim_oneseg_binder
 LOCAL_SRC_FILES := \
     binder/Parcel.cpp \
-    binder/BinderBridge.cpp
+    binder/BinderBridge.cpp \
+    binder/PlayerEngineGuard.cpp
 LOCAL_MODULE_TAGS := optional
 LOCAL_MODULE_CLASS := SHARED_LIBRARIES
 LOCAL_SHARED_LIBRARIES := libbinder libutils liblog libdl
