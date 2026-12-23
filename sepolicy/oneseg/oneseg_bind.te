@@ -1,0 +1,61 @@
+# Domain for the boot-time one-seg bind-mount script
+# (init.oneseg-bind.sh). Mirrors felica_init.
+# Applied 2026-12-23 (integrated draft); trim against avc logs
+# on first enforcing collection (judgment 4-B: Permissive first).
+
+type oneseg_bind, domain;
+type oneseg_bind_exec, exec_type, file_type, vendor_file_type;
+init_daemon_domain(oneseg_bind)
+
+allow oneseg_bind shell_exec:file { entrypoint rx_file_perms };
+allow oneseg_bind oneseg_bind_exec:file r_file_perms;
+allow oneseg_bind vendor_file:file r_file_perms;
+allow oneseg_bind { toolbox_exec vendor_toolbox_exec }:file rx_file_perms;
+
+allow oneseg_bind proc:file r_file_perms;
+allow oneseg_bind kmsg_device:chr_file w_file_perms;
+
+allow oneseg_bind self:capability { sys_admin dac_override dac_read_search chown fowner fsetid };
+allow oneseg_bind oneseg_data_file:dir { create_dir_perms mounton relabelfrom relabelto };
+allow oneseg_bind oneseg_data_file:file { create_file_perms mounton };
+allow oneseg_bind mmb_data_file:dir { create_dir_perms mounton relabelfrom };
+allow oneseg_bind media_rw_data_file:dir { create_dir_perms mounton };
+allow oneseg_bind media_rw_data_file:file create_file_perms;
+allow oneseg_bind sdcard_type:dir { create_dir_perms mounton };
+allow oneseg_bind mnt_user_file:dir { search mounton };
+
+# External-SD auto-bind (init.oneseg-extsd.sh): bind sdcardfs
+# leaves onto the extsdcard mirror and create the
+# /mnt/extSdCard symlink on tmpfs.
+allow oneseg_bind sdcardfs:dir { search create_dir_perms mounton };
+allow oneseg_bind sdcardfs:file { create_file_perms mounton };
+allow oneseg_bind storage_file:dir search;
+allow oneseg_bind tmpfs:dir { search write add_name remove_name };
+allow oneseg_bind tmpfs:lnk_file { create read getattr unlink };
+allow oneseg_bind mnt_user_file:dir search;
+
+# FUSE writeback watcher (init.oneseg-fuse.sh): stage + overwrite
+# DBs through /storage/<uuid> (fuse), read the sdcardfs mirror.
+allow oneseg_bind fuse:dir { search write add_name remove_name };
+allow oneseg_bind fuse:file create_file_perms;
+allow oneseg_bind sdcardfs:file r_file_perms;
+
+set_prop(oneseg_bind, oneseg_prop)
+
+# --- enforcing recollection 2026-12-23 ---
+# FUSE watcher readlink on /system/bin/SDtvService (UUID detect);
+# without this, writeback stops under Enforcing.
+allow oneseg_bind oneseg_mw_exec:file r_file_perms;
+allow oneseg_bind exfat:file r_file_perms;
+
+# Enforcing collection 2026-12-23 (balcony): watcher traverses
+# /mnt/media_rw/<uuid> (mnt_media_rw_file) and reads /storage
+# (storage_file); without these writeback stops under Enforcing.
+allow oneseg_bind mnt_media_rw_file:dir search;
+allow oneseg_bind storage_file:dir r_dir_perms;
+
+# Boot-time denied 2026-12-23: restorecon in the bind script
+# reads the compiled file_contexts; without this it fails
+# under Enforcing. file_contexts_file is exempted in the
+# vendor/system neverallow in domain.te.
+allow oneseg_bind file_contexts_file:file r_file_perms;

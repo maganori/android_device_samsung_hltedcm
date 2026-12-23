@@ -1,0 +1,3 @@
+# oneseg.bind.* only; oneseg.extSdCard.path context is
+# unconfirmed at runtime, do not widen without getprop -Z.
+oneseg.bind.	u:object_r:oneseg_prop:s0

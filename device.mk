@@ -114,7 +114,11 @@ PRODUCT_PACKAGES += \
     FeliCaLock \
     init.carrier.rc \
     init.felica.sh \
-    felica_cen_unlock.sh
+    felica_cen_unlock.sh \
+    init.oneseg-bind.sh \
+    init.oneseg-extsd.sh \
+    init.oneseg-fuse.sh
+
 
 # Oneseg shims (from lineage-15.1-oneseg)
 PRODUCT_PACKAGES += \

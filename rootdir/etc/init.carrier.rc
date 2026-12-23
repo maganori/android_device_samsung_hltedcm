@@ -38,6 +38,8 @@ on post-fs-data
 
 # Oneseg / MMB (from lineage-15.1-oneseg)
     mkdir /data/one-seg 0775 system system
+    restorecon_recursive /data/one-seg
+    exec u:r:oneseg_bind:s0 root root -- /system/bin/sh /vendor/bin/init.oneseg-bind.sh phase1
 
     mkdir /data/system/databases 0775 system system
     mkdir /system/etc/security/.drm 0775 drm system
@@ -48,7 +50,10 @@ on post-fs-data
     mkdir /data/mmb/MmbFcCtlMw/dic 0700 system sdcard_rw
     mkdir /data/mmb/MmbStCtlMw 0700 system sdcard_rw
     mkdir /data/mmb/MmbFcMp4Mw 0700 system sdcard_rw
-    mkdir /data/mmb/common 0770 system sdcard_rw
+    # 0771: mmbsv (u0_a132, no sdcard_rw gid) must traverse to
+    # common/fcctl socket; 0770 made registListener retry 50x200ms
+    # and delayed MtvUiLauncher conflict check by ~10.4s (2026-12-23)
+    mkdir /data/mmb/common 0771 system sdcard_rw
     mkdir /data/mmb/common/MmbFcCtlMw 0700 system sdcard_rw
     mkdir /data/mmb/common/fcctl 0775 system sdcard_rw
     mkdir /data/mmb/common/streccm 0775 system sdcard_rw
@@ -141,3 +146,34 @@ service mmbcmservice /system/vendor/bin/MmbStRecCmMwService
     user system
     group system log mount net_raw sdcard_rw sdcard_r shell media media_rw
     seclabel u:r:mmb_mw:s0
+
+# One-seg late binds: emulated-view binds (phase2) then
+# external-SD extsdcard binds + /mnt/extSdCard symlink,
+# sequentially in one oneshot. Started ONLY on
+# sys.boot_completed=1 (trigger below), never at late_start:
+# binding onto /storage/emulated while vold was still
+# building the storage mount tree panicked the 3.4 kernel in
+# propagate_one (NULL mnt_master) and boot-looped
+# (2026-12-23). The same binds after boot_completed succeed
+# and propagate normally. Both scripts also gate on
+# boot_completed themselves. SD inserted after boot needs
+# ctl.restart oneseg_bind_late (idempotent).
+# Inner commands use the sh-reads-script form (like phase1/felica/
+# fuse_watch): executing the .sh files directly needs
+# execute_no_trans on oneseg_bind_exec, denied under Enforcing
+# (2026-12-23). Reading them needs only r_file_perms, already allowed.
+service oneseg_bind_late /system/bin/sh -c "/system/bin/sh /vendor/bin/init.oneseg-bind.sh phase2; /system/bin/sh /vendor/bin/init.oneseg-extsd.sh"
+    disabled
+    user root
+    seclabel u:r:oneseg_bind:s0
+    oneshot
+
+on property:sys.boot_completed=1
+    start oneseg_bind_late
+
+# fix-33 alternative: root watcher writing external-SD DBs back
+# through the FUSE view (SDtvService uid1000 cannot, errno=13).
+service oneseg_fuse_watch /system/bin/sh /vendor/bin/init.oneseg-fuse.sh
+    class late_start
+    user root
+    seclabel u:r:oneseg_bind:s0

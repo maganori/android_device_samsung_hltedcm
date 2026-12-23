@@ -400,3 +400,9 @@ v/ppp                  0660   radio      vpn
 /sys/devices/f9968000.i2c/i2c-12/12-0068/iio:device* pedometer_int_thresh               0660   system     radio
 /sys/devices/f9968000.i2c/i2c-12/12-0068/iio:device* pedometer_step_thresh              0660   system     radio
 
+# One-seg tuner + external SD CPRM nodes (2026-12-23): nodes reverted
+# to root:root 0600 after reboot, SDtvService (uid1000) could not
+# init the tuner (CN=0) nor do CPRM secure RW on the SD card.
+/dev/mmtuneri2c           0660   system     system
+/dev/mmtunerspi           0660   system     system
+/dev/block/mmcblk1        0660   system     system
