@@ -119,6 +119,11 @@ PRODUCT_PACKAGES += \
     init.oneseg-extsd.sh \
     init.oneseg-fuse.sh
 
+# G-guide bridge: receives mtv's ACTION_EPGAPP_VIEW under the old
+# com.uievolution.gguide.android package name and launches the
+# current jp.co.ipg.gguide (judgment 2-A, 2026-12-23).
+PRODUCT_PACKAGES += \
+    GguideBridge
 
 # Oneseg shims (from lineage-15.1-oneseg)
 PRODUCT_PACKAGES += \

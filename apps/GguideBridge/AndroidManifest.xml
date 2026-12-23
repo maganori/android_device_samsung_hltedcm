@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.uievolution.gguide.android" android:versionCode="1" android:versionName="bridge-1.0">
+    <uses-sdk android:minSdkVersion="21" android:targetSdkVersion="34"/>
+    <queries><package android:name="jp.co.ipg.gguide"/></queries>
+    <application android:label="Gガイド連携" android:theme="@android:style/Theme.Translucent.NoTitleBar">
+        <activity android:name=".BridgeActivity" android:exported="true" android:excludeFromRecents="true">
+            <intent-filter>
+                <action android:name="ACTION_EPGAPP_VIEW"/>
+                <action android:name="ACTION_EPGAPP_MENU_VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>
