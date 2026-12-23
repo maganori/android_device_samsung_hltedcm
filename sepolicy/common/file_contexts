@@ -13,3 +13,4 @@
 
 # Sensor Library
 /(vendor|system/vendor)/lib/libsensirion_h_11.so         u:object_r:vendor_sensor_lib_file:s0
+/efs/FactoryApp(/.*)?                                  u:object_r:factory_efs_file:s0

@@ -1,2 +1,13 @@
 type sensors_efs_file, file_type;
 type vendor_sensor_lib_file, vendor_file_type, file_type;
+
+# /efs/FactoryApp carries a stock label undefined in this policy,
+# so it mapped to unlabeled and vendor_init/rild/hal_sensors
+# traversal was denied. Define a dedicated type and label it.
+type factory_efs_file, file_type;
+allow vendor_init factory_efs_file:dir search;
+allow vendor_init factory_efs_file:file { getattr setattr relabelfrom relabelto };
+allow rild factory_efs_file:dir search;
+allow rild factory_efs_file:file r_file_perms;
+allow hal_sensors_default factory_efs_file:dir search;
+allow hal_sensors_default factory_efs_file:file rw_file_perms;

@@ -16,3 +16,12 @@
 /data/mmb(/.*)?		u:object_r:mmb_data_file:s0
 /dev/socket/MmbCaCasDrmMw	u:object_r:mmb_cas_socket:s0
 /data/data/\.drm(/.*)?	u:object_r:drm_data_file:s0
+/dev/mmtuneri2c				u:object_r:oneseg_tuner_device:s0
+/dev/mmtunerspi				u:object_r:oneseg_tuner_device:s0
+/vendor/bin/init\.oneseg-bind\.sh	u:object_r:oneseg_bind_exec:s0
+/vendor/bin/init\.oneseg-extsd\.sh	u:object_r:oneseg_bind_exec:s0
+/vendor/bin/init\.oneseg-fuse\.sh	u:object_r:oneseg_bind_exec:s0
+/system/vendor/bin/init\.oneseg-bind\.sh	u:object_r:oneseg_bind_exec:s0
+/system/vendor/bin/init\.oneseg-extsd\.sh	u:object_r:oneseg_bind_exec:s0
+/system/vendor/bin/init\.oneseg-fuse\.sh	u:object_r:oneseg_bind_exec:s0
+/efs/imei(/.*)?				u:object_r:imei_efs_file:s0

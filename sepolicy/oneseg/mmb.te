@@ -148,3 +148,5 @@ allow platform_app mmb_cas_socket:sock_file write;
 allow system_app mmb_cas_socket:sock_file write;
 allow platform_app mmb_mw:unix_stream_socket connectto;
 allow system_app mmb_mw:unix_stream_socket connectto;
+# 2026-12-23 Enforcing: MmbCaCasDrmMw reads SDtvService; denial aborted mmbsv in a loop, causing mtv NPE
+allow mmb_mw oneseg_mw_exec:file r_file_perms;

@@ -98,3 +98,82 @@ allow platform_app vendor_file:file { rx_file_perms execmod };
 # avc:  denied  { write } for  pid=11973 comm="SDtvStackCtrlr" name="qseecom" dev="tmpfs" ino=15552 scontext=u:r:oneseg_mw:s0 tcontext=u:object_r:qseecom_device:s0 tclass=chr_file permissive=1
 # avc:  denied  { find } for service=activity scontext=u:r:oneseg_mw:s0 tcontext=u:object_r:activity_service:s0 tclass=service_manager
 # avc:  denied  { find } for service=broadcast.ATSCMHProcessObserver scontext=u:r:oneseg_mw:s0 tcontext=u:object_r:oneseg_mw_service:s0 tclass=service_manager
+
+# --- enforcing additions (2026-12-23, integrated draft applied;
+# first boot stays Permissive per judgment 4-B, recollect avc) ---
+# Tuner nodes were generic `device` label; neverallow on
+# device:chr_file makes a dedicated type mandatory.
+type oneseg_tuner_device, dev_type;
+allow oneseg_mw oneseg_tuner_device:chr_file rw_file_perms;
+# Transitional: /data/one-seg label fix is in init.carrier.rc
+# (mkdir seclabel + restorecon_recursive). Remove once ls -Z
+# confirms oneseg_data_file everywhere.
+allow oneseg_mw mmb_data_file:dir create_dir_perms;
+allow oneseg_mw mmb_data_file:file create_file_perms;
+allow oneseg_mw mmb_data_file:file { ioctl lock setattr };
+allow oneseg_mw video_device:chr_file rw_file_perms;
+allow oneseg_mw ion_device:chr_file rw_file_perms;
+allow oneseg_mw hal_graphics_allocator_default:fd use;
+get_prop(oneseg_mw, hwservicemanager_prop)
+allow oneseg_mw toolbox_exec:file rx_file_perms;
+# External SD CPRM raw access; sd_device + mmcblk1 label come
+# from qcom sepolicy-legacy via msm8974-common.
+allow oneseg_mw sd_device:chr_file rw_file_perms;
+
+# --- enforcing recollection 2026-12-23 (pre-build check + recheck) ---
+get_prop(oneseg_mw, net_dns_prop)
+allow oneseg_mw audioserver_service:service_manager find;
+allow oneseg_mw sd_device:blk_file rw_file_perms;
+allow oneseg_mw mediametrics_service:service_manager find;
+binder_call(oneseg_mw, mediametrics)
+binder_call(oneseg_mw, hwservicemanager)
+allow oneseg_mw tmpfs:lnk_file r_file_perms;
+
+# Enforcing recollection 2026-12-23 (post-flash deep dive):
+# oneseg_mw talks to audioserver directly (service find was
+# already allowed above); without binder call it is denied.
+binder_call(oneseg_mw, audioserver)
+# Every native process is denied { read } on oneseg_mw_exec:
+# bionic linker parse_LD_SHIM_LIBS() access(R_OK)s every
+# TARGET_LD_SHIM_LIBS target, including /system/bin/SDtvService,
+# OneSegDsmcc and BMLEngineServer, in each native process.
+# These are world-readable /system/bin binaries (0755), same
+# class as system_file; grant read only, no write/execute,
+# and exclude appdomain (no app denial observed).
+allow { domain -appdomain } oneseg_mw_exec:file r_file_perms;
+
+# Enforcing 2026-12-23: GraphicBufferMapper in SDtvService
+# child needs mapper hwservice find; without it mapper 2.0
+# fallback is denied and RenderFrame aborts (gralloc-mapper
+# is missing). Same-process passthrough, find only.
+allow oneseg_mw hal_graphics_mapper_hwservice:hwservice_manager find;
+# CPRM ACMD43 ioctl on external SD (ioctlcmd=0x8c2b);
+# rw_file_perms does not include ioctl.
+allow oneseg_mw sd_device:blk_file ioctl;
+
+# Enforcing 2026-12-23: /efs/imei carries the stock label
+# imei_efs_file, which was not defined in this policy, so the
+# kernel mapped it to unlabeled and SDtvService reads of
+# .nvdevicekey.info were denied. Define the type (keeping the
+# on-disk label), label the path in file_contexts, and grant
+# oneseg_mw read-only access. restorecon_recursive /efs at
+# boot then keeps the label instead of fighting it.
+type imei_efs_file, file_type;
+allow oneseg_mw imei_efs_file:dir search;
+allow oneseg_mw imei_efs_file:file r_file_perms;
+# Boot-time denied 2026-12-23: shell read of oneseg_mw_exec
+# (LD_SHIM_LIBS access check from adb shell processes).
+allow shell oneseg_mw_exec:file r_file_perms;
+
+# Enforcing 2026-12-23 (remaining denied): rild also traverses
+# /efs/imei; defining imei_efs_file made the label visible and
+# rild dir search was denied once. Grant rild read-only access.
+allow rild imei_efs_file:dir search;
+allow rild imei_efs_file:file r_file_perms;
+# CPRM ACMD43 (MMC_IOC_CMD 0x8c2b) still denied with plain
+# ioctl permission, so grant the extended permission for
+# this command specifically.
+allowxperm oneseg_mw sd_device:blk_file ioctl 0x8c2b;
+
+# CPRM next-stage ioctl 0x8c2c (seen after 0x8c2b was allowed).
+allowxperm oneseg_mw sd_device:blk_file ioctl 0x8c2c;
