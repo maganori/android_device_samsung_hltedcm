@@ -137,8 +137,11 @@ void* const kNoopCanvasSlots[] = {
 // Real blit via JNI: the Java Canvas jobject is captured in
 // getNativeCanvas below. The legacy SkBitmap layout (libskia_LRX21V,
 // confirmed from SkBitmap::getAddr disassembly): pixels at +8,
-// width +24, height +28, colorType +32 (4 = kRGBA_8888, same byte
-// order as Bitmap.Config.ARGB_8888), rowBytes +40. Copy pixels into
+// width +24, height +28, colorType +32 (4 = kRGBA_8888), rowBytes
+// +40. Memory byte order is R,G,B,A, so a little-endian uint32 read
+// is A<<24|B<<16|G<<8|R, while Java int colors are A<<24|R<<16|G<<8|B:
+// R and B must be swapped per pixel (2026-12-25, NTV logo red->blue).
+// Copy pixels into
 // a Java Bitmap and drawBitmap it with src/dst RectF. The legacy
 // SkPaint argument is ignored (null-paint equivalent).
 JavaVM* g_javaVm = nullptr;
@@ -202,8 +205,19 @@ void blitBmlBitmap(void* /*canvas*/, void* a1, void* a2, void* a3,
     const int stride = rowBytes / 4;
     jintArray colors = env->NewIntArray(stride * height);
     if (colors != nullptr && drawBitmapColors != nullptr) {
-        env->SetIntArrayRegion(colors, 0, stride * height,
-                               static_cast<const jint*>(pixels));
+        // Swap R/B: legacy kRGBA_8888 memory order vs Java ARGB int.
+        const uint32_t* srcPx = static_cast<const uint32_t*>(pixels);
+        jint* dstPx = env->GetIntArrayElements(colors, nullptr);
+        if (dstPx != nullptr) {
+            for (int i = 0; i < stride * height; ++i) {
+                const uint32_t px = srcPx[i];
+                dstPx[i] = static_cast<jint>(
+                    (px & 0xff00ff00u) |
+                    ((px & 0x000000ffu) << 16) |
+                    ((px >> 16) & 0x000000ffu));
+            }
+            env->ReleaseIntArrayElements(colors, dstPx, 0);
+        }
         const float srcW = src[2] - src[0];
         const float srcH = src[3] - src[1];
         const float scaleX = srcW > 0 ? (dst[2] - dst[0]) / srcW : 1.0f;
