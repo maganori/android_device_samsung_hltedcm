@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Stock oneseg/FeliCa priv-apps (targetSdk 23, not platform-signed)
+     call hidden APIs removed from the public SDK, e.g.
+     SmartcardService CommandApdu.clone() uses the libcore
+     System.arraycopy(byte[],int,byte[],int,int) overload and dies with
+     IllegalAccessError. Whitelist them for hidden API access. -->
+<config>
+  <hidden-api-whitelisted-app package="org.simalliance.openmobileapi.service" />
+</config>
