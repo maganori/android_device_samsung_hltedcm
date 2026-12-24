@@ -122,12 +122,11 @@ LOCAL_MODULE_CLASS := SHARED_LIBRARIES
 LOCAL_PROPRIETARY_MODULE := true
 include $(BUILD_SHARED_LIBRARY)
 
-include $(CLEAR_VARS)
-LOCAL_MODULE := libmorpho_frame_interp2
-LOCAL_SRC_FILES := morpho/morpho_stub.cpp
-LOCAL_VENDOR_MODULE := true
-LOCAL_MODULE_TAGS := optional
-include $(BUILD_SHARED_LIBRARY)
+# libmorpho_frame_interp2: stock blob is used again. Its single text
+# relocation (the __cxa_finalize(__dso_handle) literal at 0x28bc) is
+# rewritten PC-relative by morpho/patch-morpho-textrel.py; the patched
+# blob lives in vendor and is copied by hltedcm-vendor.mk. The former
+# morpho/morpho_stub.cpp is kept for reference only, not built.
 
 include $(CLEAR_VARS)
 # icu_58 surface for stock libskia_LRX21V.so (data broadcast).
