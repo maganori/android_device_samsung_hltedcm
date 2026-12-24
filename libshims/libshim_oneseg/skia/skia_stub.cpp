@@ -17,7 +17,8 @@
 
 /* fix-14 cycle 2 (oneseg19): interpose GraphicsJNI::getNativeCanvas so
  * the SkiaCanvas handed to the frozen libBMLJNI gets a vtable whose
- * slot 9 (drawRoundRect, property version) is a no-op.
+ * slot 9 (legacy drawRect; Android 11 property drawRoundRect)
+ * is redirected to a JNI implementation.
  *
  * Why this hook point: cycle 1 proved the aborting call is a vtable
  * call (slot 9, +0x24) from JNI_waveRefreshScreenPeer, not a PLT
@@ -110,11 +111,16 @@ void* const kNoopCanvasSlots[] = {
 };
 #undef ONESEG_NOOP_SLOT
 
-// Property-version drawRoundRect: (this, 6x CanvasPropertyPrimitive*,
-// CanvasPropertyPaint*). ARM passes this in r0, the first three
-// pointers in r1-r3, the rest on the stack; a function taking eight
-// pointers and returning void matches that layout exactly.
-void noopDrawRoundRect(void*, void*, void*, void*, void*, void*, void*, void*) {}
+// Slot 9 in the Android 5 hwui Canvas libBMLJNI was built against
+// is drawRect(const SkRect&, const SkPaint&), NOT drawRoundRect:
+// verified from the three call sites in libBMLJNI
+// (JNI_waveRefreshScreenPeer+0x212, JNI_waveFillRectPeer,
+// clearBackbitmap), all passing r0=canvas, r1=SkRect* (4 floats),
+// r2=SkPaint*. In Android 11 slot 9 is the property version of
+// drawRoundRect, which would interpret the SkRect pointer as a
+// CanvasPropertyPrimitive and abort, hence the original no-op.
+// drawBmlRect below (after blitBmlBitmap, which owns the captured
+// Java Canvas) implements the real fill/stroke via JNI.
 
 // fix-22 (tombstone_34/35) + BML blit (2026-12-24): Canvas vtable
 // slot 14 was drawBitmap(const SkBitmap&, const SkRect* src,
@@ -224,6 +230,136 @@ void blitBmlBitmap(void* /*canvas*/, void* a1, void* a2, void* a3,
     if (attached) g_javaVm->DetachCurrentThread();
 }
 
+
+// Real slot-9 drawRect via JNI. Legacy SkPaint layout in
+// libskia_LRX21V (from setColor/setStyle/setStrokeWidth
+// disassembly): color (ARGB8888) at +52, strokeWidth float at
+// +56, style in bits 6-7 of byte +66 (0=fill, 1=stroke,
+// 2=fill+stroke). Other paint state (shader, xfermode, ...) is
+// ignored; BML fill/refresh paints only set color.
+void drawBmlRect(void* /*canvas*/, void* a1, void* a2) {
+    static int count = 0;
+    const float* rect = static_cast<const float*>(a1);
+    const uint8_t* paint = static_cast<const uint8_t*>(a2);
+    if (rect == nullptr || g_javaVm == nullptr ||
+        g_canvasObject == nullptr) {
+        if (count < 5) {
+            ++count;
+            ALOGW("oneseg_shim: bml drawRect skipped rect=%p vm=%p canvasObj=%p",
+                  a1, g_javaVm, g_canvasObject);
+        }
+        return;
+    }
+    const float left = rect[0], top = rect[1];
+    const float right = rect[2], bottom = rect[3];
+    if (!(right > left) || !(bottom > top) ||
+        right - left > 8192.0f || bottom - top > 8192.0f) {
+        if (count < 5) {
+            ++count;
+            ALOGW("oneseg_shim: bml drawRect bad rect %f,%f,%f,%f",
+                  left, top, right, bottom);
+        }
+        return;
+    }
+    uint32_t color = 0xff000000u;
+    float strokeWidth = 0.0f;
+    int style = 0;
+    if (paint != nullptr) {
+        memcpy(&color, paint + 52, sizeof(color));
+        memcpy(&strokeWidth, paint + 56, sizeof(strokeWidth));
+        style = (paint[66] >> 6) & 3;
+        if (style > 2) style = 0;
+        if (!(strokeWidth >= 0.0f) || strokeWidth > 1024.0f) {
+            strokeWidth = 0.0f;
+        }
+    }
+    JNIEnv* env = nullptr;
+    bool attached = false;
+    if (g_javaVm->GetEnv(reinterpret_cast<void**>(&env), JNI_VERSION_1_6) != JNI_OK) {
+        if (g_javaVm->AttachCurrentThread(&env, nullptr) != JNI_OK) return;
+        attached = true;
+    }
+    static jmethodID canvasDrawRect = nullptr;
+    static jobject javaPaint = nullptr;
+    static jmethodID paintSetColor = nullptr;
+    static jmethodID paintSetStyle = nullptr;
+    static jmethodID paintSetStrokeWidth = nullptr;
+    static jobject paintStyles[3] = {nullptr, nullptr, nullptr};
+    if (javaPaint == nullptr) {
+        jclass canvasClass = env->FindClass("android/graphics/Canvas");
+        if (canvasClass != nullptr) {
+            canvasDrawRect = env->GetMethodID(
+                canvasClass, "drawRect",
+                "(FFFFLandroid/graphics/Paint;)V");
+            env->DeleteLocalRef(canvasClass);
+        }
+        jclass paintClass = env->FindClass("android/graphics/Paint");
+        jclass styleClass = env->FindClass("android/graphics/Paint$Style");
+        if (paintClass != nullptr && styleClass != nullptr) {
+            jmethodID paintCtor = env->GetMethodID(paintClass, "<init>", "()V");
+            jobject localPaint = env->NewObject(paintClass, paintCtor);
+            if (localPaint != nullptr) {
+                javaPaint = env->NewGlobalRef(localPaint);
+                env->DeleteLocalRef(localPaint);
+            }
+            paintSetColor = env->GetMethodID(paintClass, "setColor", "(I)V");
+            paintSetStyle = env->GetMethodID(
+                paintClass, "setStyle",
+                "(Landroid/graphics/Paint$Style;)V");
+            paintSetStrokeWidth =
+                env->GetMethodID(paintClass, "setStrokeWidth", "(F)V");
+            const char* names[3] = {"FILL", "STROKE", "FILL_AND_STROKE"};
+            for (int i = 0; i < 3; ++i) {
+                jfieldID field = env->GetStaticFieldID(
+                    styleClass, names[i],
+                    "Landroid/graphics/Paint$Style;");
+                if (field != nullptr) {
+                    jobject value =
+                        env->GetStaticObjectField(styleClass, field);
+                    if (value != nullptr) {
+                        paintStyles[i] = env->NewGlobalRef(value);
+                        env->DeleteLocalRef(value);
+                    }
+                }
+            }
+        }
+        if (paintClass != nullptr) env->DeleteLocalRef(paintClass);
+        if (styleClass != nullptr) env->DeleteLocalRef(styleClass);
+        ALOGW("oneseg_shim: bml drawRect init draw=%p paint=%p "
+              "setColor=%p setStyle=%p styles=%p,%p,%p exc=%d",
+              canvasDrawRect, javaPaint, paintSetColor, paintSetStyle,
+              paintStyles[0], paintStyles[1], paintStyles[2],
+              env->ExceptionCheck() ? 1 : 0);
+        if (env->ExceptionCheck()) env->ExceptionClear();
+    }
+    if (canvasDrawRect != nullptr && javaPaint != nullptr &&
+        paintSetColor != nullptr) {
+        env->CallVoidMethod(javaPaint, paintSetColor,
+                            static_cast<jint>(color));
+        if (paintSetStyle != nullptr && paintStyles[style] != nullptr) {
+            env->CallVoidMethod(javaPaint, paintSetStyle,
+                                paintStyles[style]);
+        }
+        if (paintSetStrokeWidth != nullptr) {
+            env->CallVoidMethod(javaPaint, paintSetStrokeWidth,
+                                strokeWidth);
+        }
+        env->CallVoidMethod(g_canvasObject, canvasDrawRect,
+                            left, top, right, bottom, javaPaint);
+        if (count < 20) {
+            ++count;
+            ALOGW("oneseg_shim: bml drawRect %f,%f,%f,%f color=%08x "
+                  "style=%d stroke=%f",
+                  left, top, right, bottom, color, style, strokeWidth);
+        }
+    }
+    if (env->ExceptionCheck()) {
+        ALOGW("oneseg_shim: bml drawRect JNI exception");
+        env->ExceptionClear();
+    }
+    if (attached) g_javaVm->DetachCurrentThread();
+}
+
 // SkiaCanvas vtable: 65 entries (260 bytes, _ZTVN7android10SkiaCanvasE).
 // SkiaRecordingCanvas has the same size and the same Canvas-interface
 // layout, so slot 9 is drawRoundRect (property version) for either
@@ -273,7 +409,8 @@ void patchCanvasVtable(void* canvas) {
     PatchedVtable* p = &g_patched[g_patchedCount++];
     p->orig = vptr;
     memcpy(p->entries, vptr, sizeof(p->entries));
-    p->entries[kDrawRoundRectSlot] = reinterpret_cast<void*>(noopDrawRoundRect);
+    p->entries[kDrawRoundRectSlot] =
+        reinterpret_cast<void*>(drawBmlRect);
     p->entries[kDrawWebViewFunctorSlot] =
         reinterpret_cast<void*>(blitBmlBitmap);
     // fix-15: validate every copied entry. The copy range is the
@@ -296,7 +433,7 @@ void patchCanvasVtable(void* canvas) {
         }
     }
     *reinterpret_cast<void***>(canvas) = p->entries;
-    ALOGI("oneseg_shim: fix14: canvas %p vtable %p slot9 %p -> noop (copy %p)",
+    ALOGI("oneseg_shim: fix14: canvas %p vtable %p slot9 %p -> bml drawRect (copy %p)",
           canvas, vptr, vptr[kDrawRoundRectSlot], p->entries);
     ALOGI("oneseg_shim: fix22: canvas %p slot14 drawWebViewFunctor %p -> bml blit",
           canvas, vptr[kDrawWebViewFunctorSlot]);
