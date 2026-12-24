@@ -52,11 +52,6 @@ PRODUCT_COPY_FILES += \
     frameworks/native/data/etc/android.hardware.telephony.gsm.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.telephony.gsm.xml \
     frameworks/native/data/etc/handheld_core_hardware.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/handheld_core_hardware.xml
 
-# Hidden API whitelist for stock oneseg/FeliCa priv-apps (SmartcardService
-# dies on the libcore System.arraycopy hidden overload otherwise). Must go
-# to system/etc/sysconfig: vendor sysconfig may not whitelist hidden APIs.
-PRODUCT_COPY_FILES +=     $(LOCAL_PATH)/configs/hiddenapi-whitelist-oneseg.xml:$(TARGET_COPY_OUT_SYSTEM)/etc/sysconfig/hiddenapi-whitelist-oneseg.xml
-
 # NFC Permissions (from lineage-15.1, paths adjusted to TARGET_COPY_OUT_VENDOR)
 PRODUCT_COPY_FILES += \
     frameworks/native/data/etc/android.hardware.nfc.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.nfc.xml \
