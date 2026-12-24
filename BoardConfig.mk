@@ -77,6 +77,14 @@ TARGET_LD_SHIM_LIBS += \
     /system/vendor/lib/libSDtvVout.so|libshim_oneseg_video.so \
     /system/vendor/lib/libSDtvAout.so|libshim_oneseg_audio.so \
     /system/vendor/lib/libBMLJNI.so|libshim_oneseg_skia.so \
+    /system/vendor/lib/libSDtvService.so|libshim_oneseg_skia.so \
+    /system/vendor/lib/libSDtvStack.so|libshim_oneseg_skia.so \
+    /system/vendor/lib/libbroadcastForOneSeg_jni.so|libshim_oneseg_skia.so \
+    /system/vendor/lib/libMmbStBmlMw.so|libshim_oneseg_skia.so \
+    /system/vendor/lib/libMmbStBmlMwPorting.so|libshim_oneseg_skia.so \
+    /system/vendor/lib/libMmbStCtlMwPorting.so|libshim_oneseg_skia.so \
+    /system/vendor/lib/libMmbMfMp4FwMw.so|libshim_oneseg_skia.so \
+    /system/vendor/lib/libmmbfcmp4mw_jni.so|libshim_oneseg_skia.so \
     /system/vendor/lib/libBMLJNI.so|libshim_oneseg_utils.so \
     /system/vendor/lib/libMmbSfDplMp.so|libshim_oneseg_video.so \
     /system/vendor/lib/libMmbSfDplMp.so|libshim_oneseg_audio.so \

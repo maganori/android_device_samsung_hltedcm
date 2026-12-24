@@ -143,7 +143,8 @@ PRODUCT_PACKAGES += \
     libshim_oneseg_jpeg \
     libshim_oneseg_png \
     libshim_oneseg_jvm \
-    libmorpho_frame_interp2
+    libmorpho_frame_interp2 \
+    libshim_oneseg_icu58
 
 # The mmb framework jars cross-reference each other freely, which
 # Android 11's per-jar uses-library classloader chain breaks
