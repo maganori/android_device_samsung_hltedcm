@@ -18,8 +18,14 @@ WORK IN PROGRESS. WILL EAT YOUR CAT.
     <project name="LineageOS/android_device_samsung_msm8974-common" path="device/samsung/msm8974-common" remote="github" />
     <project name="TheMuppets/proprietary_vendor_samsung" path="vendor/samsung" remote="github" />
 
-    <project name="kyasu/android_kernel_samsung_msm8974" path="kernel/samsung/msm8974" remote="github" />
-    <project name="kyasu/android_device_samsung_hltedcm" path="device/samsung/hltedcm" remote="github" />
-    <project name="kyasu/android_vendor_samsung_hltedcm" path="vendor/samsung/hltedcm" remote="github" />
+    <remove-project name="LineageOS/android_packages_apps_Nfc" />
+    <project name="maganori/android_packages_apps_Nfc" path="packages/apps/Nfc" remote="github" revision="lineage-18.1-sony" />
+
+    <remove-project name="LineageOS/android_packages_providers_TelephonyProvider" />
+    <project name="maganori/android_packages_providers_TelephonyProvider" path="packages/providers/TelephonyProvider" remote="github" revision="lineage-18.1-felica-oneseg" />
+
+    <project name="maganori/android_kernel_samsung_msm8974" path="kernel/samsung/msm8974" remote="github" revision="lineage-18.1-oneseg" />
+    <project name="maganori/android_device_samsung_hltedcm" path="device/samsung/hltedcm" remote="github" revision="lineage-18.1-felica-oneseg" />
+    <project name="maganori/android_vendor_samsung_hltedcm" path="vendor/samsung/hltedcm" remote="github" revision="lineage-18.1-felica-oneseg" />
 
   </manifest>
